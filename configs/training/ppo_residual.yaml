@@ -1,0 +1,36 @@
+stage_name: ppo_residual
+algorithm: ppo
+
+environment:
+  num_envs: 4096
+  reset_mode: near_contact
+  asymmetric_actor_critic: true
+
+actor:
+  observation_mode: realistic_only
+  history_steps: 8
+  outputs:
+    - delta_x
+    - delta_y
+    - delta_z
+    - delta_yaw
+    - stabilizer_bias
+    - release_logit
+    - compliance_scale
+
+critic:
+  observation_mode: privileged
+
+optimization:
+  num_steps_per_env: 64
+  max_iterations: 2000
+  learning_rate: 3.0e-4
+  gamma: 0.99
+  lam: 0.95
+  clip_param: 0.2
+  entropy_coef: 1.0e-4
+
+regularization:
+  use_behavior_cloning_warm_start: true
+  use_kl_to_macro_prior: false
+

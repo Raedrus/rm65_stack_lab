@@ -1,0 +1,47 @@
+stage_name: mdf_prior
+model_family: multimodal_diffusion_forcing
+
+dataset:
+  source: simulated_demonstrations
+  episode_glob: "episode_*"
+  allow_npz_episodes: true
+  include_modalities:
+    - proprioception
+    - current_or_force_proxy
+    - action
+    - reward
+    - privileged_object_state
+    - partial_depth_or_point_cloud
+  history_steps: 8
+  prediction_horizon: 16
+
+model:
+  model_dim: 192
+  encoder_hidden_dim: 192
+  decoder_hidden_dim: 192
+  num_layers: 4
+  num_heads: 6
+  dropout: 0.1
+  latent_loss_weight: 1.0
+  reconstruction_loss_weight: 1.0
+
+training:
+  batch_size: 128
+  epochs: 200
+  diffusion_steps: 50
+  optimizer: adamw
+  learning_rate: 1.0e-4
+  weight_decay: 1.0e-4
+  val_split: 0.1
+  num_workers: 4
+  gradient_clip_norm: 1.0
+  seed: 7
+  save_dir: checkpoints/mdf
+  log_interval: 20
+
+inference_mode:
+  policy_mode: true
+  planner_mode: false
+  outputs:
+    - macro_action
+    - phase_estimate

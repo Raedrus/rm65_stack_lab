@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.venv/
+venv/
+
+# Data and outputs
+data/
+datasets/
+logs/
+outputs/
+checkpoints/
+wandb/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+

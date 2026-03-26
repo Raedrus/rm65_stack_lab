@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rm65-stack-lab"
+version = "0.1.0"
+description = "Standalone Isaac Lab project for dual-arm RM65 box stacking with diffusion and reinforcement learning."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+  { name = "Rae" }
+]
+dependencies = []
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

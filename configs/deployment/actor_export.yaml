@@ -1,0 +1,17 @@
+export:
+  artifact_name: rm65_stack_actor
+  format: onnx
+  include_actor_only: true
+  include_critic: false
+
+runtime:
+  observation_adapter:
+    proprioception: true
+    current_delta_history: true
+    target_pose_memory: true
+    phase_token: true
+  safety:
+    clamp_action_norm: true
+    current_limit_guard: true
+    contact_watchdog: true
+

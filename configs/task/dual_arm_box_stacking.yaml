@@ -1,0 +1,83 @@
+task_name: dual_arm_box_stacking
+robot: realman_rm65_b_dual_arm
+sim_backend: isaac_lab
+
+scope:
+  version: v1
+  control_roles:
+    - placer
+    - stabilizer
+  objective: stack one box onto another with release stability
+
+scene:
+  table: standard_workbench
+  objects:
+    top_box:
+      shape: cuboid
+      randomize_mass: true
+      randomize_friction: true
+    base_box:
+      shape: cuboid
+      randomize_mass: true
+      randomize_friction: true
+
+observations:
+  actor:
+    proprio_history: 8
+    current_delta_history: 8
+    contact_estimate_history: 8
+    partial_depth_or_point_cloud: true
+    target_pose_memory: true
+    phase_token: true
+  critic:
+    exact_box_poses: true
+    exact_relative_transforms: true
+    clean_contact_wrench: true
+    stable_stack_flag: true
+
+actions:
+  macro_policy:
+    - ee_subgoal_xyz
+    - ee_subgoal_yaw
+    - release_logit
+  residual_policy:
+    - delta_x
+    - delta_y
+    - delta_z
+    - delta_yaw
+    - stabilizer_bias
+    - release_logit
+    - compliance_scale
+
+reward:
+  coarse_alignment: 1.0
+  descent_progress: 0.5
+  contact_safety: -1.0
+  stack_success: 10.0
+  release_stability: 4.0
+  retreat_success: 1.0
+
+randomization:
+  box_mass: true
+  box_friction: true
+  box_size_tolerance: true
+  center_of_mass: true
+  camera_extrinsics: true
+  current_bias_drift: true
+  current_gaussian_noise: true
+  actuator_delay: true
+  actuator_stiction: true
+  table_height: true
+
+curriculum:
+  - name: over_target_spawn
+    description: top box begins already aligned above target
+  - name: xy_yaw_offset
+    description: random XY and yaw misalignment
+  - name: release_and_retreat
+    description: release stability becomes required
+  - name: stabilizer_arm
+    description: second arm actively stabilizes
+  - name: full_pick_and_stack
+    description: full task with broader reset distribution
+
