@@ -2,16 +2,14 @@ stage_name: mdf_prior
 model_family: multimodal_diffusion_forcing
 
 dataset:
-  source: simulated_demonstrations
+  source: fuwei_diffusion_demos
   episode_glob: "episode_*"
   allow_npz_episodes: true
   include_modalities:
-    - proprioception
-    - current_or_force_proxy
-    - action
-    - reward
-    - privileged_object_state
+    - actor_observation
+    - rgb_embedding
     - partial_depth_or_point_cloud
+    - action
   history_steps: 8
   prediction_horizon: 16
 
@@ -26,18 +24,18 @@ model:
   reconstruction_loss_weight: 1.0
 
 training:
-  batch_size: 128
-  epochs: 200
+  batch_size: 32
+  epochs: 150
   diffusion_steps: 50
   optimizer: adamw
   learning_rate: 1.0e-4
   weight_decay: 1.0e-4
   val_split: 0.1
-  num_workers: 4
+  num_workers: 0
   gradient_clip_norm: 1.0
   seed: 7
-  save_dir: checkpoints/mdf
-  log_interval: 20
+  save_dir: checkpoints/mdf_smoke
+  log_interval: 10
 
 inference_mode:
   policy_mode: true

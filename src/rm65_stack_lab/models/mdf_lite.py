@@ -8,6 +8,8 @@ from typing import Iterable
 import torch
 import torch.nn as nn
 
+from rm65_stack_lab.models.pointnet import PointNetEncoder
+
 
 def _linear_beta_schedule(num_steps: int, beta_start: float = 1e-4, beta_end: float = 2e-2) -> torch.Tensor:
     if num_steps <= 0:
@@ -57,7 +59,15 @@ class MDFLite(nn.Module):
 
         self.encoders = nn.ModuleDict(
             {
-                name: MLP(dim, cfg.encoder_hidden_dim, cfg.model_dim)
+                name: (
+                    PointNetEncoder(
+                        dim,
+                        output_dim=cfg.model_dim,
+                        hidden_dim=cfg.encoder_hidden_dim,
+                    )
+                    if name == "partial_depth_or_point_cloud"
+                    else MLP(dim, cfg.encoder_hidden_dim, cfg.model_dim)
+                )
                 for name, dim in cfg.modality_dims.items()
             }
         )
@@ -130,13 +140,29 @@ class MDFLite(nn.Module):
     def forward_tokens(self, noised_tokens: torch.Tensor, diffusion_steps: torch.Tensor) -> torch.Tensor:
         bsz, steps, mods, dim = noised_tokens.shape
         del dim
+        
         x = noised_tokens
         x = x + self.modality_embedding(self.token_mod_ids.expand(bsz, -1, -1))
         x = x + self.time_embedding(self.token_time_ids.expand(bsz, -1, -1))
         x = x + self.diffusion_embedding(diffusion_steps)
         x = self.input_norm(x)
+        
+        # Flatten[Batch, Time, Modalities, Dim] -> [Batch, Time * Modalities, Dim]
         flat = x.reshape(bsz, steps * mods, self.model_dim)
-        hidden = self.transformer(flat)
+        
+        # --- DIFFUSION FORCING TIME-CAUSAL MASK ---
+        # We ensure that tokens at timestep T can only attend to tokens at timestep <= T.
+        # Within the same timestep T, all modalities can attend to each other.
+        # In PyTorch, a True value in the mask means "DO NOT ATTEND".
+        indices = torch.arange(steps * mods, device=x.device)
+        step_indices = indices // mods
+        
+        # Mask out future: if token j's step > token i's step, i cannot attend to j.
+        causal_mask = step_indices.unsqueeze(0) > step_indices.unsqueeze(1)
+        
+        # Pass the flattened sequence and the causal mask through the Transformer
+        hidden = self.transformer(flat, mask=causal_mask)
+        
         hidden = self.output_norm(hidden)
         eps = self.eps_head(hidden).reshape(bsz, steps, mods, self.model_dim)
         return eps

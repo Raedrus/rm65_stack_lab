@@ -194,7 +194,14 @@ def train_from_args(args) -> int:
         prediction_horizon=int(cfg["dataset"]["prediction_horizon"]),
         episode_glob=str(cfg["dataset"].get("episode_glob", "episode_*")),
         allow_npz_episodes=bool(cfg["dataset"].get("allow_npz_episodes", True)),
+        rng_seed=int(cfg["training"].get("seed", 7)),
     )
+    # The real diffusion collector records many aligned arrays. MDFWindowDataset is responsible
+    # for turning those raw files into the modality tensors used here. In particular,
+    # The active config can be fully semantic (robot state + RGB embeddings + aligned
+    # point-cloud crops) with no structured box-state channel at all. Legacy
+    # datasets/checkpoints may still use ``target_box_observation`` or
+    # ``estimated_box_observation``.
 
     batch_size = int(args.batch_size or cfg["training"]["batch_size"])
     epochs = int(args.epochs or cfg["training"]["epochs"])
@@ -245,6 +252,18 @@ def train_from_args(args) -> int:
     print(f"[INFO] Window steps        : {dataset.window_steps}")
     print(f"[INFO] Modality dims       : {dataset.modality_dims}")
     print(f"[INFO] Output dir          : {output_dir}")
+    if "target_box_observation" in dataset.modality_dims:
+        print(
+            "[INFO] target_box_observation = "
+            "[target_box_pose_est_world, target_box_est_confidence]"
+        )
+    if "estimated_box_observation" in dataset.modality_dims:
+        print(
+            "[INFO] estimated_box_observation = "
+            "[primary_box_pose_est_world, primary_box_est_confidence, "
+            "target_box_pose_est_world, target_box_est_confidence]"
+        )
+
 
     history: list[dict[str, float]] = []
     best_val_loss = float("inf")

@@ -11,25 +11,39 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-
+# Raw arrays that can be loaded directly from an episode directory.
 MODALITY_FILE_CANDIDATES: dict[str, tuple[str, ...]] = {
     "proprioception": ("robot_state.npy", "robot_state.npz", "proprioception.npy"),
     "current_or_force_proxy": ("contact.npy", "force.npy", "current.npy", "current_or_force_proxy.npy"),
     "action": ("action.npy",),
     "reward": ("reward.npy",),
     "privileged_object_state": ("object_state.npy", "privileged_object_state.npy"),
+    "rgb_embedding": ("rgb_embedding.npy",),
     "partial_depth_or_point_cloud": ("visual_embedding.npy", "partial_depth_or_point_cloud.npy"),
+    "actor_observation": ("actor_observation.npy",),
+    "joint_pos": ("joint_pos.npy",),
+    "joint_torque": ("joint_torque.npy",),
+    "ee_pose_body": ("ee_pose_body.npy",),
+    "target_point": ("target_point_world.npy",),
+    "phase": ("phase.npy",),
 }
 
+# Same modality aliases for optional single-file ``.npz`` episodes.
 NPZ_KEY_CANDIDATES: dict[str, tuple[str, ...]] = {
     "proprioception": ("robot_state", "proprioception"),
     "current_or_force_proxy": ("contact", "force", "current", "current_or_force_proxy"),
     "action": ("action",),
     "reward": ("reward",),
     "privileged_object_state": ("object_state", "privileged_object_state"),
+    "rgb_embedding": ("rgb_embedding",),
     "partial_depth_or_point_cloud": ("visual_embedding", "partial_depth_or_point_cloud"),
+    "actor_observation": ("actor_observation",),
+    "joint_pos": ("joint_pos",),
+    "joint_torque": ("joint_torque",),
+    "ee_pose_body": ("ee_pose_body",),
+    "target_point": ("target_point_world", "target_point"),
+    "phase": ("phase",),
 }
-
 
 def _as_2d_float(array: np.ndarray) -> np.ndarray:
     array = np.asarray(array, dtype=np.float32)
@@ -38,7 +52,6 @@ def _as_2d_float(array: np.ndarray) -> np.ndarray:
     if array.ndim == 2:
         return array
     raise ValueError(f"Expected a 1D or 2D array, got shape {array.shape}")
-
 
 def _load_modality_from_dir(episode_dir: Path, modality: str) -> np.ndarray:
     for name in MODALITY_FILE_CANDIDATES[modality]:
@@ -51,7 +64,6 @@ def _load_modality_from_dir(episode_dir: Path, modality: str) -> np.ndarray:
             return _as_2d_float(np.load(path, allow_pickle=False))
     raise FileNotFoundError(f"Missing modality '{modality}' in {episode_dir}")
 
-
 def _load_modality_from_npz(episode_path: Path, modality: str) -> np.ndarray:
     with np.load(episode_path, allow_pickle=False) as data:
         for key in NPZ_KEY_CANDIDATES[modality]:
@@ -59,13 +71,11 @@ def _load_modality_from_npz(episode_path: Path, modality: str) -> np.ndarray:
                 return _as_2d_float(data[key])
     raise FileNotFoundError(f"Missing modality '{modality}' in {episode_path}")
 
-
 @dataclass(slots=True)
 class EpisodeRecord:
     path: str
     length: int
     arrays: dict[str, np.ndarray]
-
 
 class MDFWindowDataset(Dataset):
     """Slides fixed windows over multimodal demonstration episodes."""
@@ -78,6 +88,7 @@ class MDFWindowDataset(Dataset):
         prediction_horizon: int,
         episode_glob: str = "episode_*",
         allow_npz_episodes: bool = True,
+        rng_seed: int = 7,
     ):
         self.data_dir = Path(data_dir)
         self.modalities = modalities
@@ -86,8 +97,9 @@ class MDFWindowDataset(Dataset):
         self.window_steps = history_steps + prediction_horizon
         self.episode_glob = episode_glob
         self.allow_npz_episodes = allow_npz_episodes
-        self.episodes: list[EpisodeRecord] = []
-        self.samples: list[tuple[int, int]] = []
+        self.rng = np.random.default_rng(int(rng_seed))
+        self.episodes: list[EpisodeRecord] =[]
+        self.samples: list[tuple[int, int]] =[]
 
         self._load_episodes()
         if not self.episodes:
@@ -100,7 +112,7 @@ class MDFWindowDataset(Dataset):
         self.num_windows = len(self.samples)
 
     def _discover_episode_paths(self) -> list[Path]:
-        paths = [Path(path) for path in sorted(glob.glob(str(self.data_dir / self.episode_glob)))]
+        paths =[Path(path) for path in sorted(glob.glob(str(self.data_dir / self.episode_glob)))]
         if self.allow_npz_episodes:
             paths.extend(sorted(self.data_dir.glob("*.npz")))
         return paths
@@ -161,86 +173,3 @@ class MDFWindowDataset(Dataset):
             norm = (array - mean) / std
             batch[modality] = torch.from_numpy(norm.astype(np.float32))
         return batch
-
-
-def build_synthetic_dataset(
-    output_dir: str | Path,
-    *,
-    num_episodes: int,
-    episode_length: int,
-    seed: int = 7,
-) -> Path:
-    """Write a tiny synthetic low-dimensional dataset for smoke testing."""
-
-    root = Path(output_dir)
-    root.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(seed)
-
-    for episode_idx in range(num_episodes):
-        episode_dir = root / f"episode_{episode_idx:05d}"
-        episode_dir.mkdir(parents=True, exist_ok=True)
-
-        object_state = np.zeros((episode_length, 6), dtype=np.float32)
-        robot_state = np.zeros((episode_length, 12), dtype=np.float32)
-        action = np.zeros((episode_length, 4), dtype=np.float32)
-        contact = np.zeros((episode_length, 6), dtype=np.float32)
-        reward = np.zeros((episode_length, 1), dtype=np.float32)
-        visual_embedding = np.zeros((episode_length, 8), dtype=np.float32)
-
-        target = rng.normal(loc=0.0, scale=0.3, size=(3,)).astype(np.float32)
-        for t in range(episode_length):
-            phase = t / max(episode_length - 1, 1)
-            desired_xy = target[:2] * (1.0 - phase)
-            desired_z = max(0.0, 0.5 - phase * 0.5)
-            pos = np.array([desired_xy[0], desired_xy[1], desired_z], dtype=np.float32)
-            vel = rng.normal(scale=0.01, size=(3,)).astype(np.float32)
-            grasp = np.array([1.0 - float(phase > 0.8)], dtype=np.float32)
-
-            robot_state[t, 0:3] = pos + rng.normal(scale=0.02, size=(3,))
-            robot_state[t, 3:6] = vel
-            robot_state[t, 6:9] = pos * 0.5 + rng.normal(scale=0.02, size=(3,))
-            robot_state[t, 9:12] = np.concatenate([grasp, np.array([phase, 1.0 - phase], dtype=np.float32)])
-
-            object_state[t, 0:3] = pos + rng.normal(scale=0.01, size=(3,))
-            object_state[t, 3:6] = np.array([0.0, 0.0, phase], dtype=np.float32)
-
-            action[t] = np.array(
-                [
-                    -0.2 * pos[0],
-                    -0.2 * pos[1],
-                    -0.2 * (pos[2] - 0.05),
-                    float(phase > 0.78),
-                ],
-                dtype=np.float32,
-            ) + rng.normal(scale=0.01, size=(4,))
-
-            contact_strength = float(pos[2] < 0.1)
-            contact[t] = np.array(
-                [
-                    contact_strength,
-                    contact_strength * pos[0],
-                    contact_strength * pos[1],
-                    0.5 * contact_strength,
-                    0.3 * contact_strength,
-                    0.1 * contact_strength,
-                ],
-                dtype=np.float32,
-            ) + rng.normal(scale=0.01, size=(6,))
-
-            reward[t, 0] = 1.0 - np.linalg.norm(object_state[t, 0:3] - np.array([0.0, 0.0, 0.0], dtype=np.float32))
-            visual_embedding[t] = np.concatenate(
-                [
-                    object_state[t, 0:3],
-                    robot_state[t, 0:3],
-                    np.array([phase, contact_strength], dtype=np.float32),
-                ]
-            ) + rng.normal(scale=0.02, size=(8,))
-
-        np.save(episode_dir / "object_state.npy", object_state)
-        np.save(episode_dir / "robot_state.npy", robot_state)
-        np.save(episode_dir / "action.npy", action)
-        np.save(episode_dir / "contact.npy", contact)
-        np.save(episode_dir / "reward.npy", reward)
-        np.save(episode_dir / "visual_embedding.npy", visual_embedding)
-
-    return root

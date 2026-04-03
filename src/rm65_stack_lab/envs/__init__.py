@@ -1,2 +1,1 @@
-"""Environment package for future Isaac Lab task implementations."""
-
+"""Environment package for RM65 Stack Lab."""

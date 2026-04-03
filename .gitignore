@@ -17,6 +17,8 @@ logs/
 outputs/
 checkpoints/
 wandb/
+weights/
+debug/
 
 # Editors and OS
 .DS_Store
